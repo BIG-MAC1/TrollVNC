@@ -33,9 +33,62 @@ static const NSTimeInterval fingerLiftDelay = 0.05;
 static const NSTimeInterval multiTapInterval = 0.15;
 static const NSTimeInterval fingerMoveInterval = 0.016;
 static const NSTimeInterval longPressHoldDelay = 2.0;
-static const IOHIDFloat defaultMajorRadius = 5;
-static const IOHIDFloat defaultPathPressure = 0;
 static const long nanosecondsPerSecond = 1e9;
+
+// Finger touches report a contact radius and a tip pressure.
+//
+// Radius is a fraction of the screen height in points (1.0 = the full height),
+// not millimetres. Measured on an iPhone X, a real finger reports the radius in
+// whole sensor steps of 12.12 pt (0.014922 of the 812 pt height), almost always
+// 2 or 3 steps, and the value stays the same for the whole touch.
+//
+// Pressure starts at or near zero on a tap and wanders while the finger moves.
+// Its scale is device specific, so it is off (0..0) until tuned.
+static IOHIDFloat gTouchRadiusStep = 0.014922;
+static IOHIDFloat gTouchRadiusMin = 0.029844; // 2 steps, 24.2 pt
+static IOHIDFloat gTouchRadiusMax = 0.044766; // 3 steps, 36.4 pt
+static IOHIDFloat gTouchPressureMin = 0.0;
+static IOHIDFloat gTouchPressureMax = 0.0;
+static const IOHIDFloat touchPressureWalk = 0.15; // share of the pressure range moved per move event
+
+void STHIDSetTouchRadiusRange(double minRadius, double maxRadius, double step) {
+    if (minRadius <= 0 || maxRadius < minRadius || step < 0)
+        return;
+    gTouchRadiusMin = minRadius;
+    gTouchRadiusMax = maxRadius;
+    gTouchRadiusStep = step;
+}
+
+void STHIDSetTouchPressureRange(double minPressure, double maxPressure) {
+    if (minPressure < 0 || maxPressure < minPressure)
+        return;
+    gTouchPressureMin = minPressure;
+    gTouchPressureMax = maxPressure;
+}
+
+NS_INLINE IOHIDFloat randomInRange(IOHIDFloat lo, IOHIDFloat hi) {
+    if (hi <= lo)
+        return lo;
+    return lo + (hi - lo) * ((IOHIDFloat)arc4random() / (IOHIDFloat)UINT32_MAX);
+}
+
+// One radius per touch: a whole number of sensor steps inside the range, or any
+// value in the range when the step is 0.
+NS_INLINE IOHIDFloat randomTouchRadius(void) {
+    if (gTouchRadiusStep <= 0)
+        return randomInRange(gTouchRadiusMin, gTouchRadiusMax);
+    long lo = MAX(1L, lround(gTouchRadiusMin / gTouchRadiusStep));
+    long hi = MAX(lo, lround(gTouchRadiusMax / gTouchRadiusStep));
+    return gTouchRadiusStep * (IOHIDFloat)(lo + (long)arc4random_uniform((uint32_t)(hi - lo + 1)));
+}
+
+NS_INLINE IOHIDFloat walkTouchPressure(IOHIDFloat value) {
+    IOHIDFloat range = gTouchPressureMax - gTouchPressureMin;
+    if (range <= 0)
+        return gTouchPressureMin;
+    value += range * randomInRange(-touchPressureWalk, touchPressureWalk);
+    return MAX(gTouchPressureMin, MIN(gTouchPressureMax, value));
+}
 
 static int fingerIdentifiers[] = {
     2, 3, 4, 5, 1, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30,
@@ -477,11 +530,13 @@ static InterpolationType interpolationFromString(NSString *string) {
         SyntheticEventDigitizerInfo *pointInfo = &_activePoints[i];
         if (eventType == HandEventTouched) {
             if (!pointInfo->pathMajorRadius)
-                pointInfo->pathMajorRadius = defaultMajorRadius;
+                pointInfo->pathMajorRadius = randomTouchRadius();
             if (!pointInfo->pathPressure)
-                pointInfo->pathPressure = defaultPathPressure;
+                pointInfo->pathPressure = randomInRange(gTouchPressureMin, gTouchPressureMax);
             if (!pointInfo->pathProximity)
                 pointInfo->pathProximity = kGSEventPathInfoInTouch | kGSEventPathInfoInRange;
+        } else if (eventType == HandEventMoved && !pointInfo->isStylus && pointInfo->pathMajorRadius) {
+            pointInfo->pathPressure = walkTouchPressure(pointInfo->pathPressure);
         } else if (eventType == HandEventLifted || eventType == HandEventCanceled || eventType == StylusEventLifted) {
             pointInfo->pathMajorRadius = 0;
             pointInfo->pathPressure = 0;
@@ -514,11 +569,16 @@ static InterpolationType interpolationFromString(NSString *string) {
                 IOHIDEventSetIntegerValue(subEvent, kIOHIDEventFieldDigitizerDidUpdateMask, 0x0400);
 
         } else {
+            // A pressure reading has to be flagged as an attribute change to be read.
+            IOHIDDigitizerEventMask fingerMask = eventMask;
+            if (pointInfo->pathPressure > 0)
+                fingerMask |= kIOHIDDigitizerEventAttribute;
+
             subEvent = IOHIDEventCreateDigitizerFingerEvent(kCFAllocatorDefault,     // allocator
                                                             machTime,                // timestamp
                                                             pointInfo->identifier,   // index
                                                             pointInfo->identifier,   // identity
-                                                            eventMask,               // eventMask
+                                                            fingerMask,              // eventMask
                                                             point.x, point.y, 0,     // x, y, z
                                                             pointInfo->pathPressure, // tipPressure
                                                             90.0,                    // twist

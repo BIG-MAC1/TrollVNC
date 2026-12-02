@@ -103,6 +103,14 @@ __used NS_INLINE void STAccurateSleep(NSTimeInterval seconds) {
 
 #pragma mark -
 
+// Finger touches pick a contact radius once per touch and a tip pressure that
+// wanders while the finger moves. Radius is a fraction of the screen height in
+// points; `step` snaps it to whole sensor steps (0 = any value in the range).
+// Defaults match an iPhone X: radius 0.029844..0.044766 in steps of 0.014922,
+// pressure 0..0 (none reported).
+void STHIDSetTouchRadiusRange(double minRadius, double maxRadius, double step);
+void STHIDSetTouchPressureRange(double minPressure, double maxPressure);
+
 @interface STHIDEventGenerator : NSObject
 
 + (STHIDEventGenerator *)sharedGenerator;

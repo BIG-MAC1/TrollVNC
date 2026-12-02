@@ -176,6 +176,9 @@ The scroll wheel is emulated with short drags. Fast wheel motion becomes one lon
   - `durmin`: min gesture duration (default `0.05`)
   - `durmax`: max gesture duration (default `0.14`)
   - `natural`: `1` to enable natural direction, `0` to disable
+  - `fsmin`, `fsmax`: finger contact radius range, as a fraction of the screen height in points (default `0.029844`..`0.044766`, which is 24–36 pt on an iPhone X). Each touch picks one radius and keeps it until the finger lifts. Set both to the same value for a fixed size.
+  - `fsstep`: radius granularity (default `0.014922`, one sensor step on an iPhone X). The radius is always a whole number of steps; `0` allows any value in the range.
+  - `fpmin`, `fpmax`: finger tip pressure range (default `0`..`0`, no pressure reported). A touch starts at a pressure in this range and wanders inside it while moving. The scale is device specific; start low on devices with 3D Touch, where a high value can trigger peek/pop.
 
 **Examples**:
 
