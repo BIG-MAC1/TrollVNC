@@ -44,11 +44,15 @@ static const long nanosecondsPerSecond = 1e9;
 //
 // Pressure starts at or near zero on a tap and wanders while the finger moves.
 // Its scale is device specific, so it is off (0..0) until tuned.
-static IOHIDFloat gTouchRadiusStep = 0.014922;
-static IOHIDFloat gTouchRadiusMin = 0.029844; // 2 steps, 24.2 pt
-static IOHIDFloat gTouchRadiusMax = 0.044766; // 3 steps, 36.4 pt
+// The digitizer carries radii as 16.16 fixed point and truncates. A real iPhone X
+// finger reports 1956/65536 or 2934/65536 (2 or 3 steps of 978), so the step sits
+// a little above 978/65536 to land on those values after truncation.
+static IOHIDFloat gTouchRadiusStep = 0.0149277;
+static IOHIDFloat gTouchRadiusMin = 0.0298554; // 2 steps, 24.24 pt
+static IOHIDFloat gTouchRadiusMax = 0.0447831; // 3 steps, 36.35 pt
 static IOHIDFloat gTouchPressureMin = 0.0;
 static IOHIDFloat gTouchPressureMax = 0.0;
+static IOHIDFloat gTouchPressureSwipeMax = 0.0; // ceiling while the finger moves
 static const IOHIDFloat touchPressureWalk = 0.15; // share of the pressure range moved per move event
 
 void STHIDSetTouchRadiusRange(double minRadius, double maxRadius, double step) {
@@ -59,11 +63,12 @@ void STHIDSetTouchRadiusRange(double minRadius, double maxRadius, double step) {
     gTouchRadiusStep = step;
 }
 
-void STHIDSetTouchPressureRange(double minPressure, double maxPressure) {
+void STHIDSetTouchPressureRange(double minPressure, double maxPressure, double swipeMaxPressure) {
     if (minPressure < 0 || maxPressure < minPressure)
         return;
     gTouchPressureMin = minPressure;
     gTouchPressureMax = maxPressure;
+    gTouchPressureSwipeMax = MAX(maxPressure, swipeMaxPressure);
 }
 
 NS_INLINE IOHIDFloat randomInRange(IOHIDFloat lo, IOHIDFloat hi) {
@@ -83,11 +88,11 @@ NS_INLINE IOHIDFloat randomTouchRadius(void) {
 }
 
 NS_INLINE IOHIDFloat walkTouchPressure(IOHIDFloat value) {
-    IOHIDFloat range = gTouchPressureMax - gTouchPressureMin;
+    IOHIDFloat range = gTouchPressureSwipeMax - gTouchPressureMin;
     if (range <= 0)
         return gTouchPressureMin;
     value += range * randomInRange(-touchPressureWalk, touchPressureWalk);
-    return MAX(gTouchPressureMin, MIN(gTouchPressureMax, value));
+    return MAX(gTouchPressureMin, MIN(gTouchPressureSwipeMax, value));
 }
 
 static int fingerIdentifiers[] = {

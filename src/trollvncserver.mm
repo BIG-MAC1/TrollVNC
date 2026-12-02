@@ -97,11 +97,12 @@ static BOOL gWheelNaturalDir = NO;        // natural scroll direction (invert de
 
 // Finger touch variation (set through the same k=v tuning string as the wheel).
 // Radius values are a fraction of the screen height in points.
-static double gTouchRadiusLo = 0.029844;   // fsmin: smallest contact radius
-static double gTouchRadiusHi = 0.044766;   // fsmax: largest contact radius
-static double gTouchRadiusStep = 0.014922; // fsstep: radius granularity (0 = continuous)
+static double gTouchRadiusLo = 0.0298554;  // fsmin: smallest contact radius
+static double gTouchRadiusHi = 0.0447831;  // fsmax: largest contact radius
+static double gTouchRadiusStep = 0.0149277; // fsstep: radius granularity (0 = continuous)
 static double gTouchPressureLo = 0.0;      // fpmin: lowest tip pressure
 static double gTouchPressureHi = 0.0;      // fpmax: highest tip pressure (0 = none reported)
+static double gTouchPressureSwipeHi = 0.0; // fpswipe: highest tip pressure while moving (0 = same as fpmax)
 
 // Modifier mapping scheme: 0 = standard (Alt->Option, Meta/Super->Command), 1 = Alt-as-Command
 static int gModMapScheme = 0;
@@ -443,6 +444,9 @@ static void parseWheelOptions(const char *spec) {
         } else if (strcmp(key, "fpmax") == 0) {
             if (d >= 0.0 && d <= 1000.0)
                 gTouchPressureHi = d;
+        } else if (strcmp(key, "fpswipe") == 0) {
+            if (d >= 0.0 && d <= 1000.0)
+                gTouchPressureSwipeHi = d;
         }
     }
     free(dup);
@@ -453,9 +457,9 @@ static void parseWheelOptions(const char *spec) {
     if (gTouchPressureHi < gTouchPressureLo)
         gTouchPressureHi = gTouchPressureLo;
     STHIDSetTouchRadiusRange(gTouchRadiusLo, gTouchRadiusHi, gTouchRadiusStep);
-    STHIDSetTouchPressureRange(gTouchPressureLo, gTouchPressureHi);
-    TVLog(@"Touch tuning: radius=%g..%g step=%g pressure=%g..%g", gTouchRadiusLo, gTouchRadiusHi, gTouchRadiusStep,
-          gTouchPressureLo, gTouchPressureHi);
+    STHIDSetTouchPressureRange(gTouchPressureLo, gTouchPressureHi, gTouchPressureSwipeHi);
+    TVLog(@"Touch tuning: radius=%g..%g step=%g pressure=%g..%g swipe=%g", gTouchRadiusLo, gTouchRadiusHi,
+          gTouchRadiusStep, gTouchPressureLo, gTouchPressureHi, gTouchPressureSwipeHi);
 }
 
 static void parseDaemonOptions(void) {
